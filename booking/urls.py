@@ -7,7 +7,7 @@ urlpatterns = [
 
     path("time_slots/<int:pk>/", TimeSlotAPIView.as_view(), name="edit_slots"),
 
-    path("check_slot/", CheckAvailablePartner.as_view(), name="check_slot"),
+    path("check/partner/", CheckAvailablePartner.as_view(), name="check_available_partner"),
 
     path("book/", create_booking, name="create_booking"),
 

@@ -23,7 +23,8 @@ from .models import Payment, Refund, TimeSlot
 from .serializers import TimeSlotSerializer
 from users.utils import get_role_from_token
 from decimal import Decimal
-
+from django.conf import settings
+import traceback
 
 class TimeSlotAPIView(APIView):
     # permission_classes = [IsAuthenticated]
@@ -137,7 +138,7 @@ class CheckAvailablePartner(APIView):
         ).annotate(
             active_workload=Count(
                 "bookings",
-                filter=Q(bookings__status="active")
+                filter=Q(bookings__status="confirmed")
             )
         ).order_by("active_workload", "date_joined")
 
@@ -206,11 +207,11 @@ def create_booking(request):
             booking_obj = Booking(
                 slot=slot,
                 consumer=user,
-                status = 'active'
+                status = 'in_progress'
             )
             booking_obj.save()
 
-        return Response({"status": "success", "message": "Booking successful"}, status=status.HTTP_201_CREATED)
+        return Response({"status": "success", "message": "Booking successful", "booling_id":booking_obj.id}, status=status.HTTP_201_CREATED)
 
     except TimeSlot.DoesNotExist:
         return Response({"status": "error", "message": "Invalid slot"}, status=status.HTTP_404_NOT_FOUND)
@@ -229,6 +230,8 @@ def create_payment(request):
 
         if booking.status == "confirmed":
             return Response({"error": "Already paid"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        stripe.api_key = settings.STRIPE_API_KEY
 
         payment_intent = stripe.PaymentIntent.create(
             amount=int(amount * 100), # in paisa
@@ -240,6 +243,7 @@ def create_payment(request):
             booking=booking,
             provider="stripe",
             provider_payment_id=payment_intent["id"],
+            provider_event_id=f"payment_evt_{booking.id}",
             amount=amount,
             status="pending"
         )
@@ -247,12 +251,14 @@ def create_payment(request):
 
         return Response({
             "client_secret": payment_intent["client_secret"],
-            "payment_id" : payment_obj.id,
+            "event_id" : payment_obj.provider_event_id,
+            "payment_id" : payment_intent["id"],
             "booking_id" : booking.id,
             "payment_status" : payment_obj.status
         }, status=status.HTTP_201_CREATED)
     
     except Exception as e:
+        traceback.print_exc()
         return Response({"status":"error", "message":f"{str(e)}"}, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -304,8 +310,8 @@ class PaymentWebhookAPIView(APIView):
                 with transaction.atomic():
 
                     # Idempotency check
-                    if Payment.objects.filter(provider_event_id=event_id).exists():
-                        return Response({"message": "Already processed"})
+                    if Payment.objects.filter(provider_payment_id=event_id).exists():
+                        return Response({"message": "Payment Already processed"})
 
                     booking = Booking.objects.select_for_update().get(id=booking_id)
 
@@ -313,7 +319,7 @@ class PaymentWebhookAPIView(APIView):
                         provider_payment_id=payment_id
                     )
 
-                    payment.provider_payment_id = event_id
+                    payment.provider_event_id = event_id
 
                     if event_type == "payment_intent.succeeded":
                         payment.status = "success"
@@ -327,7 +333,7 @@ class PaymentWebhookAPIView(APIView):
                     payment.save()
                     booking.save()
 
-                return Response({"status": "processed"})
+                return Response({"status": "Payment processed"})
 
         except Exception as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
@@ -353,10 +359,8 @@ def cancel_booking(request):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            payment = booking.payments.filter(
-                status="success"
-            ).select_for_update().first()
-
+            payment = booking.payment
+            
             if not payment:
                 return Response({"error": "No payment found"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -364,6 +368,8 @@ def cancel_booking(request):
             refund_amount = payment.amount * Decimal("0.5")
 
             # call Stripe Refund API
+    
+            stripe.api_key = settings.STRIPE_API_KEY
             stripe_refund = stripe.Refund.create(
                 payment_intent=payment.provider_payment_id,
                 amount=int(refund_amount * 100)

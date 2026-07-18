@@ -67,12 +67,12 @@ class Payment(models.Model):
 
     provider_payment_id = models.CharField(max_length=255,unique=True)  # IMPORTANT for idempotency
 
-    # provider_event_id = models.CharField(
-    #     max_length=255,
-    #     unique=True,
-    #     null=True,
-    #     blank=True
-    # )  # webhook event ID
+    provider_event_id = models.CharField(
+        max_length=255,
+        unique=True,
+        null=True,
+        blank=True
+    )  # webhook event ID
 
     amount = models.DecimalField(max_digits=10, decimal_places=2)
 

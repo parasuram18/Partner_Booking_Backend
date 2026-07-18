@@ -36,6 +36,9 @@ DB_PORT = os.getenv('DB_PORT', env_data.get('DB_PORT'))
 JWT_ALGORITHM = os.getenv('JWT_ALGORITHM', env_data.get('JWT_ALGORITHM'))
 JWT_AUTH_HEADER_PREFIX = os.getenv('JWT_AUTH_HEADER_PREFIX', env_data.get('JWT_AUTH_HEADER_PREFIX'))
 
+STRIPE_PUBLIC_KEY =  os.getenv('STRIPE_PUBLIC_KEY', env_data.get('STRIPE_PUBLIC_KEY'))
+STRIPE_API_KEY =  os.getenv('STRIPE_SECRET_KEY', env_data.get('STRIPE_SECRET_KEY'))
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.0/howto/deployment/checklist/
 
